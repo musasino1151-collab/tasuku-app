@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { Avatar, useMembers } from './common'
+import { Avatar, useMembers, useProjectMembers } from './common'
 
 // 本文中の「@名前」から、実際にメンションされたメンバーの ID を取り出す
 export function extractMentions(body, members) {
@@ -33,9 +33,9 @@ export function CommentBody({ body, mentions = [] }) {
 }
 
 // @ を打つと候補が出るコメント入力欄
-export function CommentComposer({ onSend }) {
+export function CommentComposer({ onSend, projectId = null }) {
   const { state, meId } = useStore()
-  const members = useMembers()
+  const members = useProjectMembers(projectId)
   const [text, setText] = useState('')
   const [query, setQuery] = useState(null) // { start, q } — @ の位置と入力中の文字
   const [idx, setIdx] = useState(0)

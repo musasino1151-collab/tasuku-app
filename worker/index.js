@@ -65,6 +65,7 @@ async function api(req, env, url) {
   if (path === '/api/files/upload' && req.method === 'PUT') {
     const key = url.searchParams.get('key') || ''
     if (!KEY_RE.test(key)) return json({ error: 'bad key' }, 400)
+    if (!(await allowedKeys(req, env, [key])).length) return json({ error: 'forbidden' }, 403)
     const len = Number(req.headers.get('content-length') || 0)
     if (!len) return json({ error: 'empty file' }, 400)
     if (len > MAX_BYTES) return json({ error: 'file too large' }, 413)
@@ -80,8 +81,7 @@ async function api(req, env, url) {
     const { keys = [], download = false, names = {} } = await req.json()
     const exp = Math.floor(Date.now() / 1000) + URL_TTL
     const out = {}
-    for (const key of keys.slice(0, 100)) {
-      if (!KEY_RE.test(key)) continue
+    for (const key of await allowedKeys(req, env, keys.slice(0, 100))) {
       const name = names[key] || ''
       const dl = download ? 1 : 0
       const sig = await hmac(env.FILE_SIGNING_SECRET, `${key}|${exp}|${name}|${dl}`)
@@ -93,7 +93,7 @@ async function api(req, env, url) {
 
   if (path === '/api/files/delete' && req.method === 'POST') {
     const { keys = [] } = await req.json()
-    const valid = keys.filter(k => KEY_RE.test(k)).slice(0, 1000)
+    const valid = await allowedKeys(req, env, keys.slice(0, 1000))
     if (valid.length) await env.FILES.delete(valid)
     return json({ ok: true, deleted: valid.length })
   }
@@ -112,6 +112,23 @@ async function getUser(req, env) {
   if (!r.ok) return null
   const u = await r.json()
   return u?.id ? u : null
+}
+
+// ファイル名の先頭はタスクID。そのタスクがこの人に見える（プロジェクトのメンバーである）ものだけ通す
+// 判定は Supabase のアクセス権（RLS）に任せる：本人のトークンで読めたタスクだけが対象
+async function allowedKeys(req, env, keys) {
+  const valid = keys.filter(k => typeof k === 'string' && KEY_RE.test(k))
+  const ids = [...new Set(valid.map(k => k.split('/')[0]))]
+  if (!ids.length) return []
+  const visible = new Set()
+  for (let i = 0; i < ids.length; i += 100) {
+    const r = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + `/rest/v1/tasks?select=id&id=in.(${ids.slice(i, i + 100).join(',')})`, {
+      headers: { authorization: req.headers.get('authorization'), apikey: req.headers.get('apikey') },
+    })
+    if (!r.ok) throw new Error('task check failed: ' + r.status)
+    for (const t of await r.json()) visible.add(t.id)
+  }
+  return valid.filter(k => visible.has(k.split('/')[0]))
 }
 
 async function hmac(secret, msg) {

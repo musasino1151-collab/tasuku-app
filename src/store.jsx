@@ -7,7 +7,7 @@ import { r2Available, r2Delete, r2Upload, r2Url, shrinkEnabled, shrinkImage } fr
 const Ctx = createContext(null)
 export const useStore = () => useContext(Ctx)
 
-const TABLES = ['profiles', 'projects', 'sections', 'tasks', 'notifications', 'comments', 'activities', 'attachments']
+const TABLES = ['profiles', 'projects', 'sections', 'tasks', 'notifications', 'comments', 'activities', 'attachments', 'project_members']
 const BUCKET = 'attachments'
 export const MAX_FILE_MB = 50
 
@@ -82,7 +82,7 @@ export function StoreProvider({ session, children }) {
       return
     }
     try {
-      const [profiles, projects, sections, tasks, notifs] = await Promise.all([
+      const [profiles, projects, sections, tasks, notifs, members] = await Promise.all([
         fetchAll('profiles'),
         fetchAll('projects'),
         fetchAll('sections'),
@@ -90,12 +90,14 @@ export function StoreProvider({ session, children }) {
         supabase.from('notifications').select('*').eq('user_id', meId)
           .order('created_at', { ascending: false }).limit(300)
           .then(r => { if (r.error) throw r.error; return r.data }),
+        // データベースの更新 007 が未実行でも動くように、読めなければ空にする
+        fetchAll('project_members').catch(() => []),
       ])
       dispatch({
         type: 'init',
         data: {
           profiles: byId(profiles), projects: byId(projects), sections: byId(sections),
-          tasks: byId(tasks), notifications: byId(notifs),
+          tasks: byId(tasks), notifications: byId(notifs), project_members: byId(members),
         },
       })
     } catch (e) {
@@ -117,6 +119,20 @@ export function StoreProvider({ session, children }) {
       ch.on('postgres_changes', { event: '*', schema: 'public', table }, apply(table))
     }
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${meId}` }, apply('notifications'))
+    // 自分がプロジェクトに招待された／外されたら、見えるタスクが変わるので読み込み直す
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'project_members' }, p => {
+      const s = stateRef.current
+      const row = p.eventType === 'DELETE' ? s.project_members[p.old.id] : p.new
+      if (p.eventType === 'INSERT') { // 画面で先に足しておいた行と入れ替える
+        const dup = Object.values(s.project_members).filter(m => m.id !== row.id && m.project_id === row.project_id && m.user_id === row.user_id)
+        if (dup.length) dispatch({ type: 'remove', table: 'project_members', id: dup.map(m => m.id) })
+      }
+      apply('project_members')(p)
+      if (row?.user_id !== meId) return
+      if (p.eventType === 'INSERT' && s.projects[row.project_id]) return // 自分で作ったプロジェクト
+      if (p.eventType === 'DELETE' && s.profiles[meId]?.is_admin) return // 管理者は外されても見える
+      loadAll()
+    })
     ch.subscribe(status => {
       if (status === 'SUBSCRIBED') {
         if (!first) loadAll() // 再接続時に取りこぼしを回収
@@ -190,7 +206,7 @@ export function StoreProvider({ session, children }) {
       },
 
       // ---------- プロジェクト ----------
-      createProject({ name, color, description = '' }) {
+      createProject({ name, color, description = '', memberIds = [] }) {
         const projects = Object.values(S().projects)
         const project = {
           id: uid(), name, color, description, archived: false,
@@ -200,12 +216,18 @@ export function StoreProvider({ session, children }) {
         const sections = ['未着手', '進行中', '確認待ち'].map((n, i) => ({
           id: uid(), project_id: project.id, name: n, position: (i + 1) * 1024, created_at: now(),
         }))
+        const invite = [...new Set(memberIds)].filter(id => id !== meId)
+          .map(user_id => ({ id: uid(), project_id: project.id, user_id, added_by: meId, created_at: now() }))
         dispatch({ type: 'upsert', table: 'projects', row: project })
         dispatch({ type: 'upsertMany', table: 'sections', rows: sections })
+        dispatch({ type: 'upsertMany', table: 'project_members', rows: [
+          { id: uid(), project_id: project.id, user_id: meId, added_by: meId, created_at: now() }, ...invite] })
         run(async () => {
           const r = await supabase.from('projects').insert(project)
           if (r.error) return r
-          return supabase.from('sections').insert(sections)
+          const r2 = await supabase.from('sections').insert(sections)
+          if (r2.error || !invite.length) return r2
+          return supabase.from('project_members').insert(invite)
         }, () => {
           dispatch({ type: 'remove', table: 'projects', id: project.id })
           dispatch({ type: 'remove', table: 'sections', id: sections.map(s => s.id) })
@@ -230,6 +252,22 @@ export function StoreProvider({ session, children }) {
           dispatch({ type: 'upsertMany', table: 'sections', rows: secs })
           dispatch({ type: 'upsertMany', table: 'tasks', rows: tasks })
         })
+      },
+
+      // ---------- プロジェクトのメンバー ----------
+      addProjectMember(projectId, userId) {
+        const s = S()
+        if (Object.values(s.project_members).some(m => m.project_id === projectId && m.user_id === userId)) return
+        const row = { id: uid(), project_id: projectId, user_id: userId, added_by: meId, created_at: now() }
+        dispatch({ type: 'upsert', table: 'project_members', row })
+        run(() => supabase.from('project_members').insert(row), () => dispatch({ type: 'remove', table: 'project_members', id: row.id }))
+      },
+      removeProjectMember(projectId, userId) {
+        const rows = Object.values(S().project_members).filter(m => m.project_id === projectId && m.user_id === userId)
+        if (!rows.length) return
+        dispatch({ type: 'remove', table: 'project_members', id: rows.map(r => r.id) })
+        run(() => supabase.from('project_members').delete().eq('project_id', projectId).eq('user_id', userId),
+          () => dispatch({ type: 'upsertMany', table: 'project_members', rows }))
       },
 
       // ---------- セクション ----------

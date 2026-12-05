@@ -5,7 +5,7 @@ import Icon from './Icon'
 import { useTaskMenu } from './TaskMenu'
 import { CommentBody, CommentComposer } from './mentions'
 import Attachments from './Attachments'
-import { Avatar, CheckButton, Menu } from './common'
+import { Avatar, CheckButton, Menu, projectMemberIds } from './common'
 import { DatePicker, InlineTitle, PersonPicker, PriorityPicker, ProjectPicker } from './pickers'
 
 function useAutoSave(value, save, delay = 700) {
@@ -182,11 +182,18 @@ export default function TaskDetail({ task, onClose, openTask, go }) {
           <div className="fields">
             <label className="f-label">担当者</label>
             <div className="f-value">
-              <PersonPicker variant="field" value={task.assignee_id} placeholder="担当者なし"
+              <PersonPicker variant="field" value={task.assignee_id} projectId={task.project_id} placeholder="担当者なし"
                 onChange={v => actions.updateTask(task.id, { assignee_id: v })} />
               {task.assignee_id !== meId && (
                 <button type="button" className="link-btn" onClick={() => actions.updateTask(task.id, { assignee_id: meId })}>自分に割り当て</button>
               )}
+              {(() => {
+                const ids = projectMemberIds(state, task.project_id)
+                const who = state.profiles[task.assignee_id]
+                return ids && who && !ids.has(who.id) && !who.is_admin
+                  ? <div className="warn-note">{who.name} さんはこのプロジェクトのメンバーではないため、このタスクが見えません</div>
+                  : null
+              })()}
             </div>
 
             <label className="f-label">期日</label>
@@ -236,7 +243,7 @@ export default function TaskDetail({ task, onClose, openTask, go }) {
                     onOpen={() => openTask(st.id)} onSave={v => actions.updateTask(st.id, { title: v })} />
                   <span className="sub-cells" onClick={e => e.stopPropagation()}>
                     <DatePicker value={st.due_date} completed={st.completed} onChange={v => actions.updateTask(st.id, { due_date: v })} />
-                    <PersonPicker value={st.assignee_id} onChange={v => actions.updateTask(st.id, { assignee_id: v })} />
+                    <PersonPicker value={st.assignee_id} projectId={st.project_id || task.project_id} onChange={v => actions.updateTask(st.id, { assignee_id: v })} />
                   </span>
                   <button type="button" className="detail-btn" onClick={e => { e.stopPropagation(); openTask(st.id) }}>詳細 <Icon name="chevron" size={12} /></button>
                 </div>
@@ -280,7 +287,7 @@ export default function TaskDetail({ task, onClose, openTask, go }) {
 
         <div className="composer">
           <Avatar user={state.profiles[meId]} size={28} />
-          <CommentComposer onSend={(body, mentions) => actions.addComment(task.id, body, mentions)} />
+          <CommentComposer projectId={task.project_id} onSend={(body, mentions) => actions.addComment(task.id, body, mentions)} />
         </div>
       </aside>
     </>

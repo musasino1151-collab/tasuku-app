@@ -7,13 +7,13 @@ export function demoData(meId) {
   const partner = 'demo-partner'
   const staff = 'demo-staff'
   const profiles = [
-    { id: meId, email: 'you@example.com', name: 'セシル', color: '#f06a6a', email_notify: true },
+    { id: meId, email: 'you@example.com', name: 'セシル', color: '#f06a6a', email_notify: true, is_admin: true },
     { id: partner, email: 'partner@example.com', name: '山田', color: '#4573d2', email_notify: true },
     { id: staff, email: 'staff@example.com', name: '佐藤', color: '#5da283', email_notify: true },
   ]
   const projects = [
-    { id: 'p1', name: 'ドバイ輸出', color: '#f1bd6c', description: '', archived: false, position: 1024, created_at: ago(200) },
-    { id: 'p2', name: 'ECサイト立ち上げ', color: '#4573d2', description: '', archived: false, position: 2048, created_at: ago(100) },
+    { id: 'p1', name: 'ドバイ輸出', color: '#f1bd6c', description: '', archived: false, position: 1024, created_by: meId, created_at: ago(200) },
+    { id: 'p2', name: 'ECサイト立ち上げ', color: '#4573d2', description: '', archived: false, position: 2048, created_by: partner, created_at: ago(100) },
   ]
   const sections = [
     { id: 's1', project_id: 'p1', name: '未着手', position: 1024 },
@@ -55,7 +55,11 @@ export function demoData(meId) {
     { id: 'a1', task_id: 't1', actor_id: meId, kind: 'created', data: {}, created_at: ago(50) },
     { id: 'a2', task_id: 't1', actor_id: meId, kind: 'assigned', data: { to: meId }, created_at: ago(50) },
   ]
+  const project_members = [
+    ['p1', meId], ['p1', partner], ['p1', staff], ['p2', meId], ['p2', partner],
+  ].map(([project_id, user_id], i) => ({ id: 'pm' + i, project_id, user_id, created_at: ago(100) }))
   return {
+    project_members: byId(project_members),
     profiles: byId(profiles), projects: byId(projects), sections: byId(sections), tasks: byId(tasks),
     notifications: byId(notifications), comments: byId(comments), activities: byId(activities),
   }

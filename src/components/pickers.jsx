@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { PRIORITY, addDays, dateStr, formatDue, sortByPos, todayStr } from '../lib/utils'
 import Icon from './Icon'
-import { Avatar, ProjectDot, useMembers } from './common'
+import { Avatar, ProjectDot, useMembers, useProjectMembers } from './common'
 
 // ------------------------------------------------------------
 // 画面のどこに置いても切れないポップオーバー
@@ -110,9 +110,9 @@ function SearchList({ items, onPick, placeholder, renderItem, autoFocus = true, 
 // ------------------------------------------------------------
 // 担当者
 // ------------------------------------------------------------
-export function PersonPicker({ value, onChange, variant = 'cell', placeholder = '担当者' }) {
+export function PersonPicker({ value, onChange, variant = 'cell', placeholder = '担当者', projectId = null }) {
   const { state, meId } = useStore()
-  const members = useMembers()
+  const members = useProjectMembers(projectId)
   const p = usePicker()
   const user = state.profiles[value]
   const items = useMemo(() => [
@@ -134,11 +134,14 @@ export function PersonPicker({ value, onChange, variant = 'cell', placeholder = 
           <SearchList items={items} placeholder="名前またはメールで検索"
             onPick={it => { onChange(it.id); p.close() }}
             renderItem={it => (<><Avatar user={it.user} size={22} /><span className="ellipsis">{it.user.name}{it.id === meId && <span className="muted small">（自分）</span>}</span><span className="muted small ellipsis picker-sub">{it.user.email}</span></>)}
-            footer={value && (
-              <button type="button" className="picker-foot" onClick={() => { onChange(null); p.close() }}>
-                <Icon name="x" size={12} /> 担当者を外す
-              </button>
-            )} />
+            footer={<>
+              {value && (
+                <button type="button" className="picker-foot" onClick={() => { onChange(null); p.close() }}>
+                  <Icon name="x" size={12} /> 担当者を外す
+                </button>
+              )}
+              {projectId && <div className="picker-note">このプロジェクトのメンバーだけ選べます</div>}
+            </>} />
         </Popover>
       )}
     </>

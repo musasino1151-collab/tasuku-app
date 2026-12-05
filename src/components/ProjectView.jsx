@@ -2,14 +2,16 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { nextPosition, positionBefore, sortByPos } from '../lib/utils'
 import Icon from './Icon'
-import { Avatar, Menu, useKeepVisible, useMembers } from './common'
+import { Avatar, Menu, useKeepVisible, useProjectMembers } from './common'
+import ProjectMembersModal from './ProjectMembersModal'
 import ListView from './ListView'
 import BoardView from './BoardView'
 import CalendarView from './CalendarView'
 
 export default function ProjectView({ project, tab, go, openTask, onEdit }) {
   const { state, actions, meId } = useStore()
-  const members = useMembers()
+  const members = useProjectMembers(project.id)
+  const [showMembers, setShowMembers] = useState(false)
   const [filter, setFilter] = useState('open')
   const [assignee, setAssignee] = useState('')
   const [keep, addKeep] = useKeepVisible()
@@ -80,6 +82,10 @@ export default function ProjectView({ project, tab, go, openTask, onEdit }) {
               },
             },
           ]} />
+          <button type="button" className="members-btn" onClick={() => setShowMembers(true)} title="プロジェクトのメンバー">
+            <span className="avatar-stack">{members.slice(0, 4).map(m => <Avatar key={m.id} user={m} size={24} />)}</span>
+            <span>メンバー {members.length}</span>
+          </button>
         </div>
         <div className="tabs">
           {[['list', 'list', 'リスト'], ['board', 'board', 'ボード'], ['calendar', 'calendar', 'カレンダー']].map(([k, ic, label]) => (
@@ -114,6 +120,7 @@ export default function ProjectView({ project, tab, go, openTask, onEdit }) {
       {tab === 'board' ? <BoardView {...common} />
         : tab === 'calendar' ? <CalendarView {...common} tasks={visible} />
           : <ListView {...common} />}
+      {showMembers && <ProjectMembersModal project={project} onClose={() => setShowMembers(false)} />}
     </div>
   )
 }

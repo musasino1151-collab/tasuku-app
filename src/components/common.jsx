@@ -48,6 +48,27 @@ export function useMembers() {
   return Object.values(state.profiles).sort((a, b) => a.name.localeCompare(b.name, 'ja'))
 }
 
+// プロジェクトのメンバー（担当者・メンション候補に使う）。プロジェクトなしのタスクは全員
+// データベースの更新 007 が未実行（メンバー表が空）のときも全員
+export function projectMemberIds(state, projectId) {
+  if (!projectId) return null
+  const rows = Object.values(state.project_members || {})
+  if (!rows.length) return null
+  return new Set(rows.filter(m => m.project_id === projectId).map(m => m.user_id))
+}
+
+export function useProjectMembers(projectId) {
+  const { state } = useStore()
+  const all = useMembers()
+  const ids = projectMemberIds(state, projectId)
+  return ids ? all.filter(m => ids.has(m.id)) : all
+}
+
+// メンバーの追加・削除ができるのは、プロジェクトを作った人と管理者
+export function canManageProject(project, me) {
+  return Boolean(project && me && (me.is_admin || project.created_by === me.id))
+}
+
 export function AssigneeSelect({ value, onChange, className = '' }) {
   const members = useMembers()
   return (

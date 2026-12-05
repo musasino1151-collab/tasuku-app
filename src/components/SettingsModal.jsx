@@ -86,13 +86,13 @@ export default function SettingsModal({ onClose }) {
               <div key={m.id} className="member">
                 <Avatar user={m} size={28} />
                 <div>
-                  <div>{m.name}{m.id === me.id && <span className="muted small">（あなた）</span>}</div>
+                  <div>{m.name}{m.id === me.id && <span className="muted small">（あなた）</span>}{m.is_admin && <span className="tag">管理者</span>}</div>
                   <div className="muted small">{m.email}</div>
                 </div>
               </div>
             ))}
           </div>
-          <p className="small muted">メンバーの追加は Supabase の Authentication → Users → Add user から行います（README 参照）。</p>
+          <p className="small muted">メンバーの追加は Supabase の Authentication → Users → Add user から行います（README 参照）。各プロジェクトを見られる人は、プロジェクト画面の「メンバー」で決めます。</p>
         </section>
 
         <div className="modal-foot-inline">

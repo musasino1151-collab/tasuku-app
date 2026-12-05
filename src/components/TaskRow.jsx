@@ -42,7 +42,7 @@ export function TaskRow({ task, active, onOpen, onToggle, onEdit, showProject = 
         </div>
       )}
       <div className="col-assignee cell" onClick={e => e.stopPropagation()}>
-        <PersonPicker value={task.assignee_id} onChange={v => update({ assignee_id: v })} />
+        <PersonPicker value={task.assignee_id} projectId={task.project_id} onChange={v => update({ assignee_id: v })} />
       </div>
       <div className="col-due cell" onClick={e => e.stopPropagation()}>
         <DatePicker value={task.due_date} startValue={task.start_date} completed={task.completed}
